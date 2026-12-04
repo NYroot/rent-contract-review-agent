@@ -18,10 +18,13 @@
       <textarea name="contract_text" rows="12" placeholder="把合同全文粘贴到这里……"></textarea>
     </label>
 
-    <label class="field">
+    <div class="field">
       <span>或上传 PDF（仅支持文本型 PDF，扫描件请改用粘贴）</span>
-      <input type="file" name="pdf_file" accept=".pdf">
-    </label>
+      <div class="file-row">
+        <input type="file" name="pdf_file" id="pdf_file" accept=".pdf">
+        <button type="button" class="file-clear" id="pdf_clear">取消选择</button>
+      </div>
+    </div>
 
     <label class="agree">
       <input type="checkbox" name="agree" required>
@@ -52,4 +55,12 @@
 </section>
 {% endif %}
 
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById('pdf_clear').addEventListener('click', function () {
+    document.getElementById('pdf_file').value = '';
+  });
+</script>
 {% endblock %}

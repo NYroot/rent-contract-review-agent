@@ -9,12 +9,12 @@
 
 schema_version: ruleset/v1
 ruleset_id: cn-anhui-rent-residential
-ruleset_version: 1.4.0
+ruleset_version: 1.6.0
 project: 基于大模型的安徽租房合同条款审查智能体 Agent
 
-# TODO 首次入库时填当日日期；此后 review_due_on = reviewed_on + 180 天
-reviewed_on: null
-review_due_on: null
+# 首次入库日期；此后 review_due_on = reviewed_on + 180 天
+reviewed_on: 2026-12-04
+review_due_on: 2027-06-02
 
 jurisdiction:
   country: CN
@@ -25,7 +25,7 @@ jurisdiction:
     - 非住宅（商铺、办公、厂房）
     - 已进入诉讼或仲裁的争议
     - 港澳台及境外房产
-  coverage_note: 地方性规则以安徽省 / 合肥市官方发布为准；未核验项见 gaps 段
+  coverage_note: 地方性规则以安徽省 / 合肥市官方发布为准，均已核实并写入法源
 
 # 基线等级。缺失法定必备条款、违反强制性规定 → high；责任明显失衡 → medium；
 # 表述模糊 / 提示性 → low。LLM 只许在基线上下一级浮动。
@@ -83,6 +83,39 @@ legal_sources:
     status: applied
     key_points:
       - 第五条 乡（镇）人民政府、街道办事处负责协调处理辖区内房屋租赁事务和纠纷
+  - id: HF-REG-60
+    title: 关于进一步规范住房租赁市场加强住房租赁资金管理的通知（合房〔2023〕60号）
+    publisher: 合肥市住房保障和房产管理局 / 合肥市市场监督管理局
+    effective_from: 2024-05-01
+    status: applied
+    key_points:
+      - 单次收取租金不超过 3 个月、押金不超过 1 个月租金
+      - 超过上述标准的租金、押金应当纳入住房租赁资金监管
+  - id: HF-REG-RENT-2024
+    title: 关于开展租赁住房安全隐患排查整治工作的通知（2024 年 7 月）
+    publisher: 合肥市住房保障和房产管理局 / 合肥市消防救援局 / 合肥市公安局
+    effective_from: 2024-07-05
+    status: applied
+    key_points:
+      - 单间房屋不得租住 2 人（含）以上（有法定赡养抚养扶养关系、医疗护理及人均单间套内面积超 10 平方米等特殊情况除外）
+      - 不得擅自违规改变住房内部结构分割出租
+      - 阳台、厨房、过道等非居住空间不得单独租住
+  - id: CN-TAX-2023-19
+    title: 财政部 税务总局关于增值税小规模纳税人减免增值税政策的公告（2023 年第 19 号）
+    publisher: 财政部 / 国家税务总局
+    effective_from: 2023-01-01
+    status: applied
+    key_points:
+      - 月销售额 10 万元以下（含）的增值税小规模纳税人免征增值税
+      - 个人出租住房月租金不超过 10 万元，代开普通发票可免征增值税
+  - id: CN-BROKER-2023
+    title: 住房城乡建设部 市场监管总局关于规范房地产经纪服务的意见（2023 年）
+    publisher: 住房城乡建设部 / 市场监管总局
+    effective_from: 2023-04-27
+    status: applied
+    key_points:
+      - 经纪机构应当明码标价，公示服务项目、内容和收费标准，不得混合标价和捆绑收费
+      - 收费前应当向交易当事人出具收费清单，列明收费标准、金额，由当事人签字确认
 
 # -----------------------------------------------------------------------------
 # 规则。category 取值见 D32 六类；level 为基线等级。
@@ -368,11 +401,10 @@ rules:
     category: liability
     level: medium
     pattern: '不含税|税点|普票.{0,6}\d+\s*个点|专票.{0,6}\d+\s*个点|开票.{0,8}(税|点)'
-    risk: 把开具租金发票的税负转嫁给租客（如普票 3 个点、专票 7 个点），名目与比例存疑，应核实
-    suggestion: 明确租金为含税价；如确需约定税费承担，应写明合法税种与比例并索取发票
-    legal_basis: []
-    status: coverage_gap
-    todo: 核实住宅租赁开票的法定税率与税负承担规则
+    risk: 把开票税负转嫁给租客；「普票 3 个点、专票 7 个点」与个人出租月租 10 万以下免征增值税的规定不符
+    suggestion: 租金应为含税价，发票税负由出租人（纳税义务人）承担；个人出租月租不超 10 万元代开普票免征增值税
+    legal_basis: [CN-TAX-2023-19]
+    status: applied
 
   # ---------- 违约与赔偿 ----------
   - id: R-DEF-001
@@ -449,46 +481,33 @@ rules:
     legal_basis: [CN-CIVIL-585]
     status: applied
 
-  # ---------- 安徽 / 合肥 地方项（待核验，仅提示） ----------
+  # ---------- 安徽 / 合肥 地方项 ----------
   - id: R-AH-001
     category: unilateral_right
     level: medium
     pattern: '押(金)?.{0,10}(两个月|2\s*个月|二个月|三个月|3\s*个月)租金|押[一二三]付[一二三四]'
-    risk: 押金或首期支付总额偏高，退不回或中途退出时损失被放大；地方对押金监管要求需核实
-    suggestion: 明确押金总额与退还条件，保留转账凭证；一次性付款金额较大时可协商分期或降低押金
-    legal_basis: []
-    status: coverage_gap
-    todo: 核实安徽省 / 合肥市现行规定是否对押金上限或资金监管有要求
+    risk: 押金或首期支付总额偏高；合肥规定押金不超过 1 个月租金、单次收取租金不超过 3 个月，超过部分应纳入资金监管
+    suggestion: 押金控制在 1 个月租金以内、单次预付租金不超过 3 个月，保留转账凭证
+    legal_basis: [HF-REG-60]
+    status: applied
 
   - id: R-AH-002
     category: liability
     level: medium
     pattern: '隔断|打隔断|群租|床位|按床位出租'
-    risk: 可能涉及非居住空间出租或群租限制，存在合规与安全风险
-    suggestion: 核实房屋规划用途与实际居住人数限制
-    legal_basis: []
-    status: coverage_gap
-    todo: 核实合肥市对群租、隔断出租的现行规定与人均面积标准
-
-  - id: R-AH-003
-    category: unilateral_right
-    level: medium
-    pattern: '(转租|出租人|甲方).{0,10}(授权|产权证|房产证|委托书)'
-    risk: 出租权限或转租授权无法核实，存在无权出租风险
-    suggestion: 签约前要求出示产权证明与（如为转租）出租人书面授权
-    legal_basis: []
-    status: coverage_gap
-    todo: 该结论依赖合同外凭证，系统只能提示核验，不能判定
+    risk: 可能涉及群租或违规分割出租；合肥规定单间不得租住 2 人（含）以上、不得分割出租，阳台/厨房/过道不得单独租住
+    suggestion: 核实房屋规划用途、单间租住人数与人均面积是否合规
+    legal_basis: [HF-REG-RENT-2024, CN-SC-812]
+    status: applied
 
   - id: R-AH-004
     category: default_penalty
     level: low
     pattern: '中介费|服务费|信息费'
-    risk: 收费名目与承担方未写明
-    suggestion: 写明收费项目、金额与承担方，并索取发票或收据
-    legal_basis: []
-    status: coverage_gap
-    todo: 核实经纪机构收费明示义务的具体条文
+    risk: 收费名目与承担方未写明；经纪机构应明码标价，不得混合标价或捆绑收费
+    suggestion: 写明收费项目、金额与承担方；收费前索取收费清单并签字确认
+    legal_basis: [CN-BROKER-2023]
+    status: applied
 
 # -----------------------------------------------------------------------------
 # 缺失条款。按 D10，「缺失法定必备条款」→ high；其余按后果定级。

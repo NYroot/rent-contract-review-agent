@@ -48,6 +48,10 @@ textarea, input[type="file"] {
   font: inherit; background: #fcfcfd;
 }
 textarea { resize: vertical; }
+.file-row { display: flex; gap: 10px; align-items: center; }
+.file-row input[type="file"] { flex: 1; width: auto; min-width: 0; }
+.file-clear { background: #f3f4f6; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 10px 16px; font: inherit; cursor: pointer; white-space: nowrap; }
+.file-clear:hover { background: #e9ebee; }
 
 .agree { display: flex; gap: 8px; align-items: flex-start; font-size: 15px; margin: 6px 0 16px; }
 button {
