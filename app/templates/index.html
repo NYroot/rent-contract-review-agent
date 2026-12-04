@@ -44,7 +44,7 @@
     <tbody>
       {% for r in reports %}
       <tr>
-        <td>{{ r.contract.filename }}</td>
+        <td>{{ r.contract.filename | mask_pii }}</td>
         <td>{{ r.conclusion }}</td>
         <td class="mono">{{ r.ruleset_version }}</td>
         <td><a href="{{ url_for('main.report_detail', report_id=r.id) }}">查看</a></td>

@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}审查报告 · {{ contract.filename }}{% endblock %}
+{% block title %}审查报告 · {{ contract.filename | mask_pii }}{% endblock %}
 
 {% block content %}
 
 <section class="card">
   <div class="report-head">
     <div>
-      <h1>{{ filename_masked }}</h1>
+      <h1>{{ contract.filename | mask_pii }}</h1>
       <p class="meta">规则表版本 {{ report.ruleset_version }} · 审查引擎 {% if report.prompt_version != 'rules-only' %}规则 + 模型（{{ report.prompt_version }}）{% else %}仅规则{% endif %} · 生成于 {{ report.created_at.strftime("%Y-%m-%d %H:%M") }}</p>
     </div>
     <form method="post" action="{{ url_for('main.report_delete', report_id=report.id) }}"
@@ -48,12 +48,12 @@
         {% endif %}
       {% endif %}
     </header>
-    <p class="risk">{{ f.risk }}</p>
-    {% if f.quote %}<blockquote>「{{ f.quote }}」</blockquote>{% endif %}
+    <p class="risk">{{ f.risk | mask_pii }}</p>
+    {% if f.quote %}<blockquote>「{{ f.quote | mask_pii }}」</blockquote>{% endif %}
     {% if f.legal_basis %}<p class="basis">依据：{{ f.legal_basis }}</p>{% endif %}
     {% if f.suggestion %}
       <p class="suggest-label">示范措辞（供双方协商参考）</p>
-      <p class="suggest">{{ f.suggestion }}</p>
+      <p class="suggest">{{ f.suggestion | mask_pii }}</p>
     {% endif %}
   </article>
 {% endmacro %}
@@ -103,12 +103,12 @@
     title: { text: '风险等级分布', left: 'center', textStyle: { fontSize: 14 } },
     tooltip: { trigger: 'item' },
     legend: { bottom: 0 },
-    color: ['#c0392b', '#d68910', '#7f8c8d'],
+    color: ['#c0392b', '#e67e22', '#7f8c8d'],
     series: [{
       type: 'pie',
       radius: ['38%', '62%'],
       label: { formatter: '{b} {c}' },
-      data: Object.entries(levelCounts).map(([name, value]) => ({ name, value }))
+      data: ['高风险', '中风险', '低风险'].map(name => ({ name, value: levelCounts[name] || 0 }))
     }]
   });
 

@@ -41,7 +41,7 @@ class Report(db.Model):
         ForeignKey("contracts.id", ondelete="CASCADE"), unique=True
     )
 
-    # D18：异步任务的三个字段，现在是同步跑完，接模型后改成后台线程即可
+    # D18：异步任务的三个字段，后台线程跑审查时实时更新（pending/running/done/failed）
     status: Mapped[str] = mapped_column(String(16), default="pending")  # pending/running/done/failed
     progress: Mapped[str] = mapped_column(String(64), default="")
     error: Mapped[str] = mapped_column(Text, default="")

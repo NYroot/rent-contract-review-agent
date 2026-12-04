@@ -4,14 +4,17 @@
 用法：
     python scripts/rule_smoke.py rules/rent-anhui.v1.yaml 合同.txt
 
-注意：反证（counterevidence）目前按整篇文本判断，属于开发期近似。
-接入产品后必须按条款块作用域判定（D9 的 char span），否则别处写了正确条款
-会把本处的真实风险一起压掉。
+注意：本工具的反证（counterevidence）按「整篇文本」近似判断，属开发期快速自检；
+产品层 rules.py 已按「同一条款块内」判定（D34），两者口径略有差异——本工具可能
+因别处的正确条款漏报个别真实风险，精确结果以产品为准。
 """
 from __future__ import annotations
 
 import re
 import sys
+# Windows 控制台默认 GBK、源码 UTF-8，强制 stdout 用 UTF-8 避免中文乱码
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 import yaml
 

@@ -84,7 +84,9 @@ def run_review(parsed: ParseResult, rules_path: str | None = None) -> ReviewResu
 
     blocks = split_blocks(parsed.text)
     findings = match_blocks(blocks, ruleset)
-    findings += check_missing(parsed.text, ruleset)
+    # 超短文本（只贴了一句两句）不是完整合同，缺失检测会全部误报为「缺失」，跳过
+    if len(parsed.text) >= Config.MIN_TEXT_LENGTH:
+        findings += check_missing(parsed.text, ruleset)
 
     # 模型层：确认 + 浮动一级 + 生成建议（失败自动回退规则基线）
     findings, model_used = _apply_model(findings, blocks)

@@ -71,7 +71,7 @@ def _chat(messages: list[dict]) -> str:
 def _extract_json(text: str) -> list:
     """从模型输出里抠出 JSON 数组；抠不出就抛错，让上层回退。"""
     text = (text or "").strip()
-    fence = re.search(r"```(?:json)?s*([\s\S]*?)```", text)
+    fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", text)
     if fence:
         text = fence.group(1).strip()
     start = text.find("[")

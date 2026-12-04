@@ -18,7 +18,6 @@ from .highlight import Span, render_block
 from .models import ClauseBlock, Contract, Finding, Report
 from .pipeline.parse import ParseResult, parse_pdf, parse_text
 from .pipeline.review import run_review
-from .textmask import mask_pii
 
 bp = Blueprint("main", __name__)
 
@@ -233,7 +232,6 @@ def report_detail(report_id: int):
         level_counts={"高风险": report.high_count, "中风险": report.medium_count, "低风险": report.low_count},
         level_labels=LEVEL_LABELS,
         category_labels=CATEGORY_LABELS,
-        filename_masked=mask_pii(report.contract.filename),
     )
 
 

@@ -37,6 +37,9 @@ def create_app(config_object=Config):
         from . import models  # noqa: F401  确保模型已注册
         db.create_all()
 
+    from .textmask import mask_pii
+    app.jinja_env.filters["mask_pii"] = mask_pii
+
     from .routes import bp
     app.register_blueprint(bp)
 

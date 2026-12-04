@@ -9,6 +9,10 @@ import os
 import sys
 import tempfile
 import time
+# Windows 控制台默认 GBK、源码 UTF-8，强制 stdout 用 UTF-8 避免中文乱码
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
