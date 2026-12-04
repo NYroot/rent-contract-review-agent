@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block content %}
+
+<section class="card">
+  <h1>上传或粘贴租房合同</h1>
+  <p class="lead">
+    系统会逐条检查押金、期限与续约、单方权利、责任划分、违约与赔偿、模糊表述六类条款，
+    指出问题原文位置，并给出可写入合同的示范措辞。
+  </p>
+  <p class="notice">
+    AI 辅助风险提示，可能遗漏或误判，不构成法律意见。押金或年租金金额较大、或已发生争议的，
+    请咨询律师，或联系当地司法局公共法律服务中心 / 人民调解委员会。
+  </p>
+
+  <form method="post" action="{{ url_for('main.submit') }}" enctype="multipart/form-data">
+    <label class="field">
+      <span>① 粘贴合同正文</span>
+      <textarea name="contract_text" rows="12" placeholder="把合同全文粘贴到这里……"></textarea>
+    </label>
+
+    <label class="field">
+      <span>② 或上传 PDF（仅支持文本型 PDF，扫描件请改用粘贴）</span>
+      <input type="file" name="pdf_file" accept=".pdf">
+    </label>
+
+    <label class="agree">
+      <input type="checkbox" name="agree" required>
+      <span>我已阅读并理解上述提示：输出为 AI 辅助的风险提示，不是法律意见。</span>
+    </label>
+
+    <button type="submit">开始审查</button>
+    <p class="under-button">提交即表示你已理解：结果可能遗漏或误判，不构成法律意见；有争议请咨询律师或当地法律援助机构。</p>
+  </form>
+</section>
+
+{% if reports %}
+<section class="card">
+  <h2>最近的审查记录</h2>
+  <table class="list">
+    <thead><tr><th>合同</th><th>结论</th><th>规则版本</th><th></th></tr></thead>
+    <tbody>
+      {% for r in reports %}
+      <tr>
+        <td>{{ r.contract.filename }}</td>
+        <td>{{ r.conclusion }}</td>
+        <td class="mono">{{ r.ruleset_version }}</td>
+        <td><a href="{{ url_for('main.report_detail', report_id=r.id) }}">查看</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% endblock %}

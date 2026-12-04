@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}审查报告 · {{ contract.filename }}{% endblock %}
+
+{% block content %}
+
+<section class="card">
+  <div class="report-head">
+    <div>
+      <h1>{{ filename_masked }}</h1>
+      <p class="meta">规则表版本 {{ report.ruleset_version }} · 审查引擎 {% if report.prompt_version != 'rules-only' %}规则 + 模型（{{ report.prompt_version }}）{% else %}仅规则{% endif %} · 生成于 {{ report.created_at.strftime("%Y-%m-%d %H:%M") }}</p>
+    </div>
+    <form method="post" action="{{ url_for('main.report_delete', report_id=report.id) }}"
+          onsubmit="return confirm('删除后该次审查记录（含原文快照）将不可恢复，确定？');">
+      <button class="danger" type="submit">删除这次审查</button>
+    </form>
+  </div>
+
+  <div class="verdict {% if report.high_count == 0 and report.medium_count == 0 %}ok{% else %}warn{% endif %}">
+    {{ report.conclusion }}
+  </div>
+
+  <p class="disclaimer">
+    免责声明：本报告为 AI 辅助的条款风险提示，规则与模型均可能遗漏或误判，不构成法律意见，
+    也不保证合同有效或交易安全。押金或年租金金额较大、或已发生争议的，请咨询律师，
+    或联系当地司法局公共法律服务中心 / 人民调解委员会。
+  </p>
+</section>
+
+<section class="card">
+  <h2>风险分布</h2>
+  <div class="charts">
+    <div id="chart-level" class="chart"></div>
+    <div id="chart-category" class="chart"></div>
+  </div>
+</section>
+
+{% macro finding_card(f) %}
+  <article class="finding lv-{{ f.level }}">
+    <header>
+      <span class="badge lv-{{ f.level }}">{{ level_labels.get(f.level, f.level) }}</span>
+      <span class="cat">{{ category_labels.get(f.category, f.category) }}</span>
+      <span class="rule mono">{{ f.rule_id }}</span>
+      {% if f.model_used %}
+        {% if f.float_reason %}
+          <span class="float">模型调整：{{ level_labels.get(f.baseline_level, f.baseline_level) }} → {{ level_labels.get(f.level, f.level) }}（{{ f.float_reason }}）</span>
+        {% else %}
+          <span class="float">模型确认（未浮动）</span>
+        {% endif %}
+      {% endif %}
+    </header>
+    <p class="risk">{{ f.risk }}</p>
+    {% if f.quote %}<blockquote>「{{ f.quote }}」</blockquote>{% endif %}
+    {% if f.legal_basis %}<p class="basis">依据：{{ f.legal_basis }}</p>{% endif %}
+    {% if f.suggestion %}
+      <p class="suggest-label">示范措辞（供双方协商参考）</p>
+      <p class="suggest">{{ f.suggestion }}</p>
+    {% endif %}
+  </article>
+{% endmacro %}
+
+<section class="card">
+  <h2>风险点与原文对照（{{ findings|length }} 条）</h2>
+  <p class="meta">右侧为合同原文（风险处已高亮），左侧为对应条款块的风险点。高亮颜色：<mark class="lv-high">高</mark> <mark class="lv-medium">中</mark> <mark class="lv-low">低</mark></p>
+
+  <div class="compare">
+    {% for b in blocks %}
+    <div class="compare-row">
+      <div class="compare-left">
+        {% if b.findings %}
+          {% for f in b.findings %}{{ finding_card(f) }}{% endfor %}
+        {% else %}
+          <div class="empty-mini">— 无风险点 —</div>
+        {% endif %}
+      </div>
+      <div class="compare-right">
+        <div class="block">
+          <span class="idx">#{{ b.idx }}</span>
+          <div class="block-text">{{ b.html }}</div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  {% if missing_findings %}
+  <div class="missing-group">
+    <h3>缺失条款（该写而没写，不定位到具体条款块）</h3>
+    {% for f in missing_findings %}{{ finding_card(f) }}{% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<script>
+  const levelCounts = {{ level_counts|tojson }};
+  const categoryCounts = {{ category_counts|tojson }};
+
+  const levelChart = echarts.init(document.getElementById('chart-level'));
+  levelChart.setOption({
+    title: { text: '风险等级分布', left: 'center', textStyle: { fontSize: 14 } },
+    tooltip: { trigger: 'item' },
+    legend: { bottom: 0 },
+    color: ['#c0392b', '#d68910', '#7f8c8d'],
+    series: [{
+      type: 'pie',
+      radius: ['38%', '62%'],
+      label: { formatter: '{b} {c}' },
+      data: Object.entries(levelCounts).map(([name, value]) => ({ name, value }))
+    }]
+  });
+
+  const catChart = echarts.init(document.getElementById('chart-category'));
+  const entries = Object.entries(categoryCounts).sort((a, b) => a[1] - b[1]);
+  catChart.setOption({
+    title: { text: '风险类别分布', left: 'center', textStyle: { fontSize: 14 } },
+    tooltip: { trigger: 'axis' },
+    grid: { left: 90, right: 24, top: 40, bottom: 24 },
+    xAxis: { type: 'value', minInterval: 1 },
+    yAxis: { type: 'category', data: entries.map(e => e[0]) },
+    series: [{
+      type: 'bar',
+      data: entries.map(e => e[1]),
+      itemStyle: { color: '#2c6e9b' },
+      label: { show: true, position: 'right' }
+    }]
+  });
+
+  window.addEventListener('resize', () => {
+    levelChart.resize();
+    catChart.resize();
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,635 @@
+# =============================================================================
+# 租房合同审查规则表 · 安徽省（合肥市示范文本为对照基准）
+# 项目：基于大模型的安徽租房合同条款审查智能体 Agent
+#
+# 用法：本文件是判定层的「规则基线」。规则命中的等级即 D10 的基线等级，
+#      模型只能在基线上下一级浮动且必须给理由；规则未命中不调模型。
+
+# =============================================================================
+
+schema_version: ruleset/v1
+ruleset_id: cn-anhui-rent-residential
+ruleset_version: 1.4.0
+project: 基于大模型的安徽租房合同条款审查智能体 Agent
+
+# TODO 首次入库时填当日日期；此后 review_due_on = reviewed_on + 180 天
+reviewed_on: null
+review_due_on: null
+
+jurisdiction:
+  country: CN
+  province: 安徽省
+  city_baseline: 合肥市
+  scope: 城区住宅租赁、签约前审查
+  out_of_scope:
+    - 非住宅（商铺、办公、厂房）
+    - 已进入诉讼或仲裁的争议
+    - 港澳台及境外房产
+  coverage_note: 地方性规则以安徽省 / 合肥市官方发布为准；未核验项见 gaps 段
+
+# 基线等级。缺失法定必备条款、违反强制性规定 → high；责任明显失衡 → medium；
+# 表述模糊 / 提示性 → low。LLM 只许在基线上下一级浮动。
+levels:
+  high: 高风险
+  medium: 中风险
+  low: 低风险
+  float_rule: llm_may_float_one_level_with_reason
+
+# 总体结论（D33）：仅两档
+conclusion_policy:
+  - when: high == 0 and medium == 0
+    text: 未发现重大风险
+  - when: otherwise
+    text: 发现风险：{high} 个高风险、{medium} 个中风险、{low} 个低风险
+
+# -----------------------------------------------------------------------------
+# 法源。status: applied = 已核实并适用；coverage_gap = 缺地方规则，只提示不判违法
+# -----------------------------------------------------------------------------
+legal_sources:
+  - id: CN-SC-812
+    title: 住房租赁条例（国务院令第 812 号）
+    publisher: 国务院
+    effective_from: 2025-09-15
+    status: applied
+    key_points:
+      - 租赁合同应当明确约定押金的数额、返还时间以及扣减押金的情形
+      - 除合同约定的情形外，出租人无正当理由不得扣减押金
+      - 因押金返还、住房维修、住房腾退产生纠纷的，由出租人与承租人协商解决
+  - id: CN-CIVIL-LEASE
+    title: 中华人民共和国民法典（租赁合同章，第 703–734 条）
+    publisher: 全国人民代表大会
+    status: applied
+    key_points:
+      - 第 705 条 租赁期限不得超过二十年
+      - 第 707 条 租赁期限六个月以上应当采用书面形式
+      - 第 712 条 出租人应当履行租赁物的维修义务，当事人另有约定的除外
+      - 第 713 条 出租人未履行维修义务的，承租人可以自行维修，费用由出租人负担
+      - 第 716 条 承租人经出租人同意，可以将租赁物转租给第三人
+      - 第 733 条 租赁期限届满，承租人应当返还租赁物
+  - id: CN-CIVIL-585
+    title: 中华人民共和国民法典 第 585 条（违约金）
+    publisher: 全国人民代表大会
+    status: applied
+    key_points:
+      - 约定的违约金过分高于造成的损失的，可请求人民法院或仲裁机构予以适当减少
+  - id: HF-MODEL-2024
+    title: 合肥市房屋租赁合同（示范文本）（合房〔2024〕11 号）
+    publisher: 合肥市住房保障和房产管理局 / 合肥市市场监督管理局
+    status: applied
+    usage: 仅作结构与条款对照基线；未采用其措辞不构成违法
+  - id: HF-REG-166
+    title: 合肥市房屋租赁管理办法（合肥市人民政府令第 166 号）
+    publisher: 合肥市人民政府
+    status: applied
+    key_points:
+      - 第五条 乡（镇）人民政府、街道办事处负责协调处理辖区内房屋租赁事务和纠纷
+
+# -----------------------------------------------------------------------------
+# 规则。category 取值见 D32 六类；level 为基线等级。
+# status: applied = 可直接出确定性判定；coverage_gap = 缺地方规则，只出提示
+# -----------------------------------------------------------------------------
+rules:
+
+  # ---------- 模糊表述 ----------
+  - id: R-VAG-001
+    category: vague_wording
+    level: high
+    pattern: '及时(退还|返还|支付)|尽快(退还|返还|支付)|合理期限内'
+    counterevidence: '(\d+|三|五|七|十)\s*个?工作日内|提前\s*\d+\s*(日|天|小时)'
+    risk: 没有可执行的时间标准，等于没有约定
+    suggestion: 改成具体天数或工作日，例如「3 个工作日内」
+    legal_basis: [CN-SC-812]
+    status: applied
+
+  - id: R-VAG-002
+    category: vague_wording
+    level: medium
+    pattern: '合理损耗|正常使用(的)?痕迹|保持整洁|保持良好'
+    risk: 标准由强势方单方解释，退租时易起争议
+    suggestion: 列举具体情形，或删除并改为具体义务
+    legal_basis: []
+    status: applied
+
+  - id: R-VAG-003
+    category: vague_wording
+    level: high
+    pattern: '另行(约定|协商)|双方(另行)?协商(确定|约定)|根据.{0,6}(需要|情况)调整'
+    risk: 把关键事项推给未来，届时承租人没有议价能力
+    suggestion: 现在写清楚，或注明「未达成一致时不生效」
+    legal_basis: []
+    status: applied
+
+  - id: R-VAG-004
+    category: vague_wording
+    level: low
+    pattern: '包括但不限于'
+    risk: 范围无边界
+    suggestion: 保留可以，但须附一个已知清单
+    legal_basis: []
+    status: applied
+
+  # ---------- 押金 ----------
+  - id: R-DEP-001
+    category: deposit
+    level: high
+    pattern: '押(金)?.{0,8}(不予|不)退还|押金不退'
+    counterevidence: '(\d+|三|五|七|十)\s*个?工作日内退还|验收合格后.{0,10}退还'
+    risk: 押金直接没收，可能远超实际损失
+    suggestion: 明确扣款情形；押金应于退租验收合格后 3 个工作日内退还
+    legal_basis: [CN-SC-812]
+    status: applied
+
+  - id: R-DEP-002
+    category: deposit
+    level: high
+    pattern: '扣除(相应|相关|部分)费用'
+    counterevidence: '书面确认|经双方确认|附(维修)?(发票|凭证)'
+    risk: 「相应费用」没有标准，可能被任意扣款
+    suggestion: 「扣款项目及金额须经双方书面确认，未确认不得扣除」
+    legal_basis: [CN-SC-812]
+    status: applied
+
+  - id: R-DEP-003
+    category: deposit
+    level: medium
+    pattern: '照价赔偿|按原价赔偿'
+    risk: 「照价」由出租人单方认定
+    suggestion: 「按同期市场价或维修发票结算；自然损耗不视为损坏」
+    legal_basis: []
+    status: applied
+
+  - id: R-DEP-004
+    category: deposit
+    level: medium
+    pattern: '清洁费|保洁费'
+    risk: 固定收取，可能高于实际成本
+    suggestion: 「按实际发生结算，最高不超过 X 元」
+    legal_basis: []
+    status: applied
+
+  - id: R-DEP-005
+    category: deposit
+    level: high
+    pattern: '信用保证金|诚意金|履约保证金|保证金'
+    risk: 押金之外再设「保证金 / 信用保证金 / 诚意金」名目，变相抬高押金，且实践中常与押金一并扣留不退
+    suggestion: 押金之外的任何「保证金」名目都要写明金额、用途与退还条件、时限；押金总额建议不超过一个月租金
+    legal_basis: [CN-SC-812]
+    status: applied
+
+  - id: R-DEP-006
+    category: deposit
+    level: high
+    pattern: '不退押金|不予退(还)?押金'
+    risk: 押金被整体没收（尤其与「住满整个租期 / 未满多少个月」绑定），未按「扣除合理违约金后退还剩余」处理，对租客资金安全威胁大
+    suggestion: 提前退租的，押金应在扣除合理违约金（通常不超过一个月租金）后退还剩余部分，不得整体不退
+    legal_basis: [CN-SC-812, CN-CIVIL-585]
+    status: applied
+
+  # ---------- 期限与续约 ----------
+  - id: R-TRM-001
+    category: term_renewal
+    level: high
+    pattern: '自动续租|自动顺延|期满(后)?(自动)?续'
+    risk: 想退时退不掉，可能被再锁一年
+    suggestion: 「任一方可在到期前 30 日书面通知不续租」
+    legal_basis: []
+    status: applied
+
+  - id: R-TRM-002
+    category: term_renewal
+    level: high
+    pattern: '提前(退租|解约).{0,10}(押金|不予|不退)'
+    risk: 解约成本可能等于全部押金
+    suggestion: 「提前 30 日书面通知可解约，违约金不超过一个月租金」
+    legal_basis: [CN-CIVIL-585]
+    status: applied
+
+  - id: R-TRM-003
+    category: term_renewal
+    level: medium
+    pattern: '不得转租|禁止转租|不得(分租|换租)'
+    counterevidence: '经.{0,8}同意.{0,6}转租|同意.{0,4}(可以|可)转租'
+    risk: 中途无法转手，工作变动时被动
+    suggestion: 「经出租人书面同意可以转租，无正当理由不得拒绝」
+    legal_basis: [CN-CIVIL-LEASE]
+    article: 第 716 条
+    status: applied
+
+  - id: R-TRM-004
+    category: term_renewal
+    level: medium
+    pattern: '租期.{0,10}(二十|20)\s*年|期限.{0,6}超过\s*20\s*年'
+    risk: 租赁期限超过法定上限
+    suggestion: 租期不得超过 20 年；超过部分无法获得法律保护
+    legal_basis: [CN-CIVIL-LEASE]
+    article: 第 705 条
+    status: applied
+
+  - id: R-TRM-005
+    category: term_renewal
+    level: high
+    pattern: '乙方(不得|无权|不能)(提前)?(解除|终止)(本合同|合同|租赁)?|承租人(不得|无权)解除'
+    counterevidence: '提前\s*\d+\s*(日|天).{0,10}(通知|书面).{0,12}(解除|解约|退租)'
+    risk: 单方面剥夺承租人的解约权，工作变动或房屋出问题时只能硬撑到期满
+    suggestion: 「任一方提前 30 日书面通知可解除合同，违约金不超过一个月租金」
+    legal_basis: [CN-CIVIL-585]
+    status: applied
+
+  # ---------- 单方权利 ----------
+  - id: R-UNI-001
+    category: unilateral_right
+    level: high
+    pattern: '单方(面)?(解除|终止|变更)|有权(随时|单方)(解除|收回|调整)'
+    risk: 对方保留单方变更权，承租人的预期随时被打破
+    suggestion: 要求对等权利，或明确行使条件与补偿
+    legal_basis: []
+    status: applied
+
+  - id: R-UNI-002
+    category: unilateral_right
+    level: medium
+    pattern: '甲方有权(提前)?收回|房东有权收回'
+    counterevidence: '提前\s*\d+\s*日.{0,14}通知.{0,24}补偿'
+    risk: 可提前收房且无补偿
+    suggestion: 「提前收回须提前 60 日通知并支付一个月租金作为补偿」
+    legal_basis: []
+    status: applied
+
+  - id: R-UNI-003
+    category: unilateral_right
+    level: medium
+    pattern: '(甲方|房东)(有权|可)?(随时)?进入|开门|带人看房'
+    counterevidence: '提前\s*(\d+|二十四|24)\s*小时.{0,10}通知|取得.{0,8}(乙方|承租人)同意|经.{0,6}(乙方|承租人)同意'
+    risk: 可能未经通知进入房屋
+    suggestion: 「进入须提前 24 小时通知并取得承租人同意，紧急情况除外」
+    legal_basis: []
+    status: applied
+
+  - id: R-UNI-004
+    category: unilateral_right
+    level: high
+    pattern: '(甲方|出租人).{0,10}(停水|停电|断水|断电|停气)|有权.{0,8}(停水|停电|断水|断电|停气)'
+    risk: 以断水断电等胁迫手段催缴费用，侵犯租客正常居住权，属违法催缴
+    suggestion: 删除该条；欠费应按合同约定追索或走法律途径，不得断水断电
+    legal_basis: [CN-CIVIL-LEASE]
+    article: 第 708 条
+    status: applied
+
+  - id: R-UNI-005
+    category: unilateral_right
+    level: medium
+    pattern: '(喝酒|猜码|大声喧哗|喧哗|吵闹|乱扔垃圾).{0,15}(行为|视为|违约|解除|终止|收回|没收)'
+    risk: 以主观、模糊的日常行为标准（如「大声喧哗」「乱扔垃圾」）作为解约与没收押金事由，容易被滥用
+    suggestion: 删除或改为客观、可举证的标准，并给合理整改期
+    legal_basis: []
+    status: applied
+
+  # ---------- 责任划分 ----------
+  - id: R-LIA-001
+    category: liability
+    level: high
+    pattern: '维修.{0,6}(由)?乙方(负责|承担)|乙方负责维修|房屋维修由乙方'
+    counterevidence: '主体结构.{0,12}(由)?(甲方|出租人)|自然(损坏|老化).{0,12}(甲方|出租人)'
+    risk: 结构性、原有设施的自然损坏也转嫁给承租人
+    suggestion: 「主体结构及原有设施自然损坏由出租人维修；承租人人为损坏由承租人负责」
+    legal_basis: [CN-CIVIL-LEASE]
+    article: 第 712、713 条
+    status: applied
+
+  - id: R-LIA-002
+    category: liability
+    level: medium
+    pattern: '(物业费|取暖费|供暖费).{0,6}(由)?乙方(承担|支付)'
+    risk: 一年可能数千元，且未写明金额
+    suggestion: 明确各项费用金额与承担方，写入合同
+    legal_basis: []
+    status: applied
+
+  - id: R-LIA-003
+    category: liability
+    level: low
+    pattern: '乙方(应)?(自行)?承担.{0,8}(水电|燃气|网络)'
+    risk: 未写单价，可能被加价
+    suggestion: 「按供水 / 供电 / 燃气公司标准单价结算，出租人不得加价」
+    legal_basis: []
+    status: applied
+
+  - id: R-LIA-004
+    category: liability
+    level: medium
+    pattern: '(自然损坏|自然老化|正常损耗|自然磨损).{0,25}(人为损坏|人为原因|使用不当)'
+    risk: 自然损坏与人为损坏的界定标准模糊，设备损坏时双方易在损坏原因认定上产生争议
+    suggestion: 约定损坏原因的判定标准与举证责任（有争议时可由第三方鉴定）；自然损坏由出租人维修、人为损坏由承租人负责
+    legal_basis: [CN-CIVIL-LEASE]
+    article: 第 712 条
+    status: applied
+
+  - id: R-LIA-005
+    category: liability
+    level: high
+    pattern: '上门费|上门服务费|每次维修.{0,10}(支付|收取|付).{0,10}元'
+    risk: 非人为损坏本应由出租人承担维修（含上门费用），却要求租客每次付固定上门费，且无论是否修好都收
+    suggestion: 非人为损坏的维修及上门费用由出租人承担；仅租客人为损坏才由租客负担维修费
+    legal_basis: [CN-CIVIL-LEASE]
+    article: 第 712 条
+    status: applied
+
+  - id: R-LIA-006
+    category: liability
+    level: high
+    pattern: '(老化|漏水|渗漏|自然损耗|自然损坏).{0,60}(乙方|承租人).{0,15}(承担|负责|赔偿)'
+    counterevidence: '自然(损坏|老化|损耗).{0,10}(由)?(甲方|出租人).{0,6}(负责|承担|维修|更换)'
+    risk: 房屋主体、线路水管的自然老化与隐性损耗本应由出租人负责，却转嫁给承租人
+    suggestion: 主体结构与设施的自然老化由出租人维修并承担费用；承租人仅对人为损坏负责
+    legal_basis: [CN-CIVIL-LEASE]
+    article: 第 712 条
+    status: applied
+
+  - id: R-LIA-007
+    category: liability
+    level: high
+    pattern: '(一切|所有|任何)(安全事故|安全责任|事故).{0,10}(由)?乙方(负责|承担)|与(甲方|出租人)无关|甲方(概)?不(承担|负责).{0,6}(责任|后果)'
+    risk: 用格式条款把房屋内一切安全事故都推给租客，试图免除出租人对房屋安全维护的法定义务，此类免责条款可能无效
+    suggestion: 删除该条；出租人应保证房屋符合安全使用要求，因房屋自身缺陷导致的事故由出租人担责
+    legal_basis: [CN-CIVIL-LEASE]
+    article: 第 712 条
+    status: applied
+
+  - id: R-LIA-008
+    category: liability
+    level: medium
+    pattern: '视为.{0,10}(完好|无(损|问题|瑕疵)|正常)|(未|没有).{0,6}(发现|提出).{0,6}(问题|异议).{0,8}视为'
+    risk: 用极短验收期（如 7 日）推定房屋设施完好，隐蔽瑕疵难以及时发现，退租时反被追责
+    suggestion: 交房时共同查验并签署状况确认单（附照片），不设过短的「视为完好」期
+    legal_basis: [HF-MODEL-2024]
+    status: applied
+
+  - id: R-LIA-009
+    category: liability
+    level: medium
+    pattern: '不含税|税点|普票.{0,6}\d+\s*个点|专票.{0,6}\d+\s*个点|开票.{0,8}(税|点)'
+    risk: 把开具租金发票的税负转嫁给租客（如普票 3 个点、专票 7 个点），名目与比例存疑，应核实
+    suggestion: 明确租金为含税价；如确需约定税费承担，应写明合法税种与比例并索取发票
+    legal_basis: []
+    status: coverage_gap
+    todo: 核实住宅租赁开票的法定税率与税负承担规则
+
+  # ---------- 违约与赔偿 ----------
+  - id: R-DEF-001
+    category: default_penalty
+    level: high
+    pattern: '全部损失|一切(责任|后果|损失)由'
+    counterevidence: '(实际)?直接损失为限|不含间接损失'
+    risk: 赔偿范围无边界
+    suggestion: 「赔偿以因过错直接造成的实际损失为限，不含间接损失」
+    legal_basis: [CN-CIVIL-585]
+    status: applied
+
+  - id: R-DEF-002
+    category: default_penalty
+    level: high
+    pattern: '违约(金)?.{0,6}(30|三成|50)%|合同总额的\s*\d+%'
+    risk: 违约金比例偏高，可能被认定过高
+    suggestion: 与实际损失挂钩，或设上限（如不超过一个月租金）
+    legal_basis: [CN-CIVIL-585]
+    status: applied
+
+  - id: R-DEF-003
+    category: default_penalty
+    level: high
+    pattern: '滞纳金.{0,10}(日|每天).{0,6}(\d+(\.\d+)?%)|按日\s*\d+(\.\d+)?%'
+    risk: 日息标准可能远超合理范围
+    suggestion: 改为日万分之五，或约定不超过全国银行间同业拆借中心公布的一年期贷款市场报价利率的四倍
+    legal_basis: [CN-CIVIL-585]
+    status: applied
+
+  - id: R-DEF-004
+    category: default_penalty
+    level: medium
+    pattern: '押金.{0,6}(抵作|冲抵|作为).{0,6}违约金|没收押金'
+    risk: 押金被直接抵作违约金，两者混同
+    suggestion: 押金与违约金分别约定，且违约金不得超过一个月租金
+    legal_basis: [CN-SC-812, CN-CIVIL-585]
+    status: applied
+
+  - id: R-DEF-005
+    category: default_penalty
+    level: high
+    pattern: '剩余(房租|租金).{0,6}(不退|不予退|不予退还)|(押金|租金|保证金).{0,4}(均|一并|全部|一律).{0,2}(不退|没收|扣除)'
+    risk: 提前退租时押金、剩余租金、保证金、违约金叠加没收，明显超过出租人实际损失
+    suggestion: 违约金与实际损失挂钩，已付未使用的租金应予退还；押金与违约金不应重复扣
+    legal_basis: [CN-CIVIL-585]
+    status: applied
+
+  - id: R-DEF-006
+    category: default_penalty
+    level: high
+    pattern: '逾期.{0,4}(超过|超)\s*\d+\s*日.{0,10}(视为|即).{0,6}(违约|解除|终止)|清除.{0,6}(房屋内)?(物品|财物)|(搬离|清空|腾空).{0,6}(物品|行李|财物)'
+    risk: 逾期极短（如 1 日）即视为违约并可单方解约，还允许出租人擅自清除、处置租客屋内物品，越权且极易引发冲突
+    suggestion: 给合理宽限期与催告程序；出租人不得擅自进入处置租客物品，应通过诉讼或仲裁解决
+    legal_basis: [CN-CIVIL-585]
+    status: applied
+
+  - id: R-DEF-007
+    category: default_penalty
+    level: medium
+    pattern: '转租.{0,10}(手续费|服务费)|换房.{0,10}(手续费|费用)|押金的\s*\d+\s*%.{0,6}(手续费|作为)'
+    risk: 转租、换房要收高额手续费（如押金 30%），即便租客自己找到新租客也要被抽成，变相盘剥
+    suggestion: 转租由承租人自行接洽的，出租人不应收费；如出租人协助可约定合理且明确的一次性费用
+    legal_basis: [CN-CIVIL-LEASE]
+    article: 第 716 条
+    status: applied
+
+  - id: R-DEF-008
+    category: default_penalty
+    level: medium
+    pattern: '(甲方|出租人).{0,6}违约.{0,40}(支付|赔偿).{0,6}(一个月|1个月|月租金)'
+    risk: 甲乙违约责任明显不对等——甲方违约仅赔一个月租金，乙方违约却押金、租金、保证金全没收
+    suggestion: 双方违约责任对等；乙方违约金以一个月租金为上限
+    legal_basis: [CN-CIVIL-585]
+    status: applied
+
+  # ---------- 安徽 / 合肥 地方项（待核验，仅提示） ----------
+  - id: R-AH-001
+    category: unilateral_right
+    level: medium
+    pattern: '押(金)?.{0,10}(两个月|2\s*个月|二个月|三个月|3\s*个月)租金|押[一二三]付[一二三四]'
+    risk: 押金或首期支付总额偏高，退不回或中途退出时损失被放大；地方对押金监管要求需核实
+    suggestion: 明确押金总额与退还条件，保留转账凭证；一次性付款金额较大时可协商分期或降低押金
+    legal_basis: []
+    status: coverage_gap
+    todo: 核实安徽省 / 合肥市现行规定是否对押金上限或资金监管有要求
+
+  - id: R-AH-002
+    category: liability
+    level: medium
+    pattern: '隔断|打隔断|群租|床位|按床位出租'
+    risk: 可能涉及非居住空间出租或群租限制，存在合规与安全风险
+    suggestion: 核实房屋规划用途与实际居住人数限制
+    legal_basis: []
+    status: coverage_gap
+    todo: 核实合肥市对群租、隔断出租的现行规定与人均面积标准
+
+  - id: R-AH-003
+    category: unilateral_right
+    level: medium
+    pattern: '(转租|出租人|甲方).{0,10}(授权|产权证|房产证|委托书)'
+    risk: 出租权限或转租授权无法核实，存在无权出租风险
+    suggestion: 签约前要求出示产权证明与（如为转租）出租人书面授权
+    legal_basis: []
+    status: coverage_gap
+    todo: 该结论依赖合同外凭证，系统只能提示核验，不能判定
+
+  - id: R-AH-004
+    category: default_penalty
+    level: low
+    pattern: '中介费|服务费|信息费'
+    risk: 收费名目与承担方未写明
+    suggestion: 写明收费项目、金额与承担方，并索取发票或收据
+    legal_basis: []
+    status: coverage_gap
+    todo: 核实经纪机构收费明示义务的具体条文
+
+# -----------------------------------------------------------------------------
+# 缺失条款。按 D10，「缺失法定必备条款」→ high；其余按后果定级。
+# 命中方式：在已完整解析的文本中找不到对应 pattern。
+# -----------------------------------------------------------------------------
+missing_clauses:
+
+  - id: M-DEP-001
+    name: 押金返还时间
+    level: high
+    detect: '押金.{0,30}(退还|返还).{0,30}(日|工作日)|(\d+|三|五|七|十)\s*个?工作日内退还'
+    risk: 没有返还期限，押金可能被无限期拖延
+    suggestion: 「退租验收合格后 3 个工作日内退还押金至承租人指定账户」
+    legal_basis: [CN-SC-812]
+    status: applied
+
+  - id: M-DEP-002
+    name: 押金扣减情形与凭证
+    level: high
+    detect: '扣(减|除|款).{0,20}(情形|项目|标准|凭证)|损坏.{0,10}(赔偿|扣除)|自然损耗'
+    risk: 扣减范围不明，「相应费用」沦为空口无凭
+    suggestion: 「扣款项目及金额须经双方书面确认并附凭证，未确认不得扣除」
+    legal_basis: [CN-SC-812]
+    status: applied
+
+  - id: M-REP-001
+    name: 维修责任与响应时限
+    level: high
+    detect: '维修.{0,30}(时限|日内|小时|响应)|(甲方|出租人).{0,10}维修'
+    risk: 责任方或时限缺失，报修后无人处理
+    suggestion: 「出租人应在接到通知后 48 小时内响应，7 日内完成维修；逾期承租人可自行维修，费用由出租人负担」
+    legal_basis: [CN-CIVIL-LEASE]
+    article: 第 712、713 条
+    status: applied
+
+  - id: M-FEE-001
+    name: 费用标准与承担方
+    level: medium
+    detect: '物业费|取暖费|水费|电费|燃气费|宽带'
+    risk: 费用承担与单价未约定，事后易被要求补交
+    suggestion: 逐项列明费用金额、单价与承担方
+    legal_basis: []
+    status: applied
+
+  - id: M-TRM-001
+    name: 提前解约条件
+    level: medium
+    detect: '提前\s*(\d+|[一二三四五六]|十|三十)?\s*(个)?月?.{0,10}(通知|解约|退租)'
+    risk: 只能住满，或损失全部押金
+    suggestion: 「任一方提前 30 日书面通知可解约，违约金不超过一个月租金」
+    legal_basis: [CN-CIVIL-585]
+    status: applied
+
+  - id: M-TRM-002
+    name: 续租条件与通知期限
+    level: low
+    detect: '续租|优先承租|到期前.{0,8}(通知|协商)'
+    risk: 到期无处可去或被临时涨租
+    suggestion: 「到期前 30 日协商续租；同等条件下承租人有优先承租权」
+    legal_basis: []
+    status: applied
+
+  - id: M-SUB-001
+    name: 转租是否允许
+    level: medium
+    detect: '转租|换租|分租'
+    risk: 不允许转租时中途无法转手
+    suggestion: 「经出租人书面同意可以转租，无正当理由不得拒绝」
+    legal_basis: [CN-CIVIL-LEASE]
+    article: 第 716 条
+    status: applied
+
+  - id: M-DEF-001
+    name: 违约金上限与计算方式
+    level: medium
+    detect: '违约金.{0,20}(不超过|上限|计算|标准|一个月)'
+    risk: 「全部损失」没有边界
+    suggestion: 「违约金总额不超过一个月租金；赔偿以实际直接损失为限」
+    legal_basis: [CN-CIVIL-585]
+    status: applied
+
+  - id: M-EVD-001
+    name: 房屋及设施状况交接清单
+    level: medium
+    detect: '确认单|状况(清单|确认)|交接(单|清单)|家具家电清单'
+    risk: 退租时被指认损坏本来已坏的设施
+    suggestion: 交房时双方共同签署状况确认单，附照片
+    legal_basis: [HF-MODEL-2024]
+    status: applied
+
+  - id: M-DIS-001
+    name: 争议解决方式
+    level: low
+    detect: '仲裁|诉讼|管辖|法院'
+    risk: 出事时不知向何处主张，可能被迫异地诉讼
+    suggestion: 「争议由房屋所在地人民法院管辖」
+    legal_basis: [HF-REG-166]
+    status: applied
+
+  - id: M-CHA-001
+    name: 合同变更须书面
+    level: low
+    detect: '变更.{0,10}(书面|签订)|书面(变更|补充)'
+    risk: 口头承诺事后不被承认
+    suggestion: 「本合同的变更须经双方书面确认」
+    legal_basis: []
+    status: applied
+
+  - id: M-ATT-001
+    name: 附件清单
+    level: low
+    detect: '附件|附表|附页'
+    risk: 附件未列入合同，事后可主张不算数
+    suggestion: 列明附件名称并双方签字
+    legal_basis: [HF-MODEL-2024]
+    status: applied
+
+  - id: M-RENT-001
+    name: 租金调整机制
+    level: medium
+    detect: '租金.{0,12}(调整|涨幅|涨租|不变|递增)|续租.{0,10}(涨幅|调价|价格)'
+    risk: 未约定租期内是否涨租、续租怎么涨，房东可随时提价
+    suggestion: 「租期内租金不变；续租时涨幅不超过上一年度租金的 5%」
+    legal_basis: []
+    status: applied
+
+  - id: M-ENT-001
+    name: 出租人进入房屋的条件
+    level: medium
+    detect: '进入.{0,12}(房屋|居室|房间)|提前.{0,8}小时.{0,10}通知|带人看房|配合看房'
+    risk: 未约定进入条件，可能被要求随时配合看房或检查
+    suggestion: 「出租人进入房屋须提前 24 小时通知并取得承租人同意，紧急情况除外」
+    legal_basis: []
+    status: applied
+
+  - id: M-FEE-002
+    name: 费用的单价与结算方式
+    level: low
+    detect: '(每度|每吨|每立方|单价|按表计量|元\s*/\s*(度|吨|立方))'
+    risk: 只写了由承租人承担，没写单价，事后可能被加价
+    suggestion: 「水、电、燃气按供水 / 供电 / 燃气公司标准单价结算，出租人不得加价」
+    legal_basis: []
+    status: applied
+
