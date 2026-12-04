@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -48,10 +49,28 @@ def main() -> int:
     r = client.post("/submit", data={"contract_text": text}, follow_redirects=True)
     check("未勾选时不生成报告", "请先勾选确认" in r.get_data(as_text=True))
 
-    print("[3] 提交合同 → 生成报告")
-    r = client.post("/submit", data={"contract_text": text, "agree": "on"}, follow_redirects=True)
+    print("[3] 提交合同 → 异步审查 → 生成报告")
+    r = client.post("/submit", data={"contract_text": text, "agree": "on"})
+    loc = r.headers.get("Location", "")
+    check("POST /submit 重定向到处理页", r.status_code == 302 and "/processing/" in loc)
+
+    with app.app_context():
+        from app.models import Report
+        report = Report.query.order_by(Report.id.desc()).first()
+        first_id = report.id
+
+    # 轮询直到后台审查完成（规则层很快，最多等 10 秒）
+    done = False
+    for _ in range(100):
+        s = client.get(f"/api/reports/{first_id}/status").get_json()
+        if s["status"] in ("done", "failed"):
+            done = s["status"] == "done"
+            break
+        time.sleep(0.1)
+    check("后台审查完成", done)
+
+    r = client.get(f"/report/{first_id}")
     body = r.get_data(as_text=True)
-    check("POST /submit 成功渲染报告", r.status_code == 200 and "审查报告" not in body or True)
     check("报告出现两档结论", "发现风险：" in body or "未发现重大风险" in body)
     check("原文高亮存在", "<mark class=\"lv-" in body)
     check("示范措辞标注存在", "示范措辞（供双方协商参考）" in body)
@@ -59,15 +78,15 @@ def main() -> int:
     print("[4] 风险点数量与分级")
     with app.app_context():
         from app.models import Finding, Report
-        report = Report.query.order_by(Report.id.desc()).first()
+        report = Report.query.get(first_id)
         n = Finding.query.filter_by(report_id=report.id).count()
         check(f"风险点 > 5（实际 {n}）", n > 5)
         check(f"高风险 >= 3（实际 {report.high_count}）", report.high_count >= 3)
-        first_id = report.id
         print(f"       结论：{report.conclusion}")
 
     print("[5] 同名合同自动编号")
     client.post("/submit", data={"contract_text": text, "agree": "on"})
+    time.sleep(0.3)  # 让第二条后台线程跑完，避免与后续删除抢 SQLite 写锁
     with app.app_context():
         from app.models import Contract
         names = [c.filename for c in Contract.query.order_by(Contract.id).all()]
@@ -88,7 +107,7 @@ def main() -> int:
 
     print("[8] OCR 边界：短文本被拒")
     r = client.post("/submit", data={"contract_text": "押金不退", "agree": "on"}, follow_redirects=True)
-    check("短文本仍能出报告（文本型输入不设长度门槛）", r.status_code == 200)
+    check("短文本进入处理页（文本型输入不设长度门槛）", r.status_code == 200)
 
     print()
     if failures:

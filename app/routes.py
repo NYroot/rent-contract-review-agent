@@ -5,6 +5,8 @@
 """
 import os
 import tempfile
+from datetime import datetime
+from threading import Thread
 
 from flask import (
     Blueprint, abort, current_app, flash, jsonify, redirect,
@@ -14,7 +16,7 @@ from flask import (
 from . import db
 from .highlight import Span, render_block
 from .models import ClauseBlock, Contract, Finding, Report
-from .pipeline.parse import parse_pdf, parse_text
+from .pipeline.parse import ParseResult, parse_pdf, parse_text
 from .pipeline.review import run_review
 from .textmask import mask_pii
 
@@ -42,6 +44,82 @@ def _unique_filename(base: str) -> str:
     while f"{stem}({n}){ext}" in existing:
         n += 1
     return f"{stem}({n}){ext}"
+
+
+def _save_review_result(report, result):
+    """把审查结果（条款块快照 + 风险点）落库，供异步线程复用。"""
+    block_rows = {}
+    for block in result.blocks:
+        row = ClauseBlock(
+            report_id=report.id,
+            idx=block.idx,
+            start=block.start,
+            end=block.end,
+            text=block.text,
+        )
+        db.session.add(row)
+        block_rows[block.idx] = row
+    db.session.flush()
+
+    for f in result.findings:
+        block_row = block_rows.get(f.block_index) if f.block_index else None
+        db.session.add(Finding(
+            report_id=report.id,
+            block_id=block_row.id if block_row else None,
+            rule_id=f.rule_id,
+            category=f.category,
+            level=f.level,
+            baseline_level=f.baseline_level,
+            float_reason=f.float_reason,
+            model_used=f.model_used,
+            quote=f.quote,
+            start=f.start,
+            end=f.end,
+            risk=f.risk,
+            suggestion=f.suggestion,
+            legal_basis=f.legal_basis,
+            is_missing=f.is_missing,
+        ))
+
+
+def _run_review_async(app, report_id, parsed_text, rules_path, source_type):
+    """后台线程（D18）：跑完整条审查流水线，落库，更新报告状态。
+
+    Flask-SQLAlchemy 的 db.session 是线程级 scoped，线程里用
+    app.app_context() 打开独立上下文与会话，结束后 remove() 释放连接。
+    """
+    with app.app_context():
+        try:
+            report = db.session.get(Report, report_id)
+            report.status = "running"
+            report.progress = "审查中（规则 + 模型）"
+            db.session.commit()
+
+            parsed = ParseResult(parsed_text, True, "", source_type)
+            result = run_review(parsed, rules_path)
+
+            report = db.session.get(Report, report_id)
+            _save_review_result(report, result)
+            report.status = "done"
+            report.progress = "完成"
+            report.conclusion = result.conclusion
+            report.high_count = result.counts["high"]
+            report.medium_count = result.counts["medium"]
+            report.low_count = result.counts["low"]
+            report.ruleset_version = result.ruleset_version
+            report.prompt_version = result.prompt_version
+            report.finished_at = datetime.now()
+            db.session.commit()
+        except Exception as exc:  # noqa: BLE001  后台任务失败不能崩进程
+            db.session.rollback()
+            failed = db.session.get(Report, report_id)
+            if failed is not None:
+                failed.status = "failed"
+                failed.progress = "失败"
+                failed.error = str(exc)
+                db.session.commit()
+        finally:
+            db.session.remove()
 
 
 @bp.route("/")
@@ -78,17 +156,15 @@ def submit():
         flash("请粘贴合同正文，或上传一份 PDF。")
         return redirect(url_for("main.index"))
 
-    try:
-        result = run_review(parsed, current_app.config["RULES_PATH"])
-    finally:
-        # D15：不留 PDF 原始文件，只留解析文本
-        if temp_path and os.path.exists(temp_path):
-            os.remove(temp_path)
+    # D15：不留 PDF 原始文件，只留解析文本（解析完立刻删，后台只用文本）
+    if temp_path and os.path.exists(temp_path):
+        os.remove(temp_path)
 
-    if not result.parse_ok:
-        flash(result.message or "解析失败，请改用粘贴文本。")
+    if not parsed.ok:
+        flash(parsed.message or "解析失败，请改用粘贴文本。")
         return redirect(url_for("main.index"))
 
+    # 先落 pending 报告，再开后台线程异步审查（D18）
     contract = Contract(
         filename=_unique_filename(filename),
         source_type=parsed.source_type,
@@ -97,50 +173,19 @@ def submit():
     db.session.add(contract)
     db.session.flush()
 
-    report = Report(
-        contract_id=contract.id,
-        status="done",
-        progress="完成",
-        conclusion=result.conclusion,
-        high_count=result.counts["high"],
-        medium_count=result.counts["medium"],
-        low_count=result.counts["low"],
-        ruleset_version=result.ruleset_version,
-        prompt_version=result.prompt_version,  # 模型启用时=PROMPT_VERSION，否则 rules-only
-    )
+    report = Report(contract_id=contract.id, status="pending", progress="排队中")
     db.session.add(report)
-    db.session.flush()
-
-    # D17：条款块快照，报告从此不依赖合同表
-    block_rows = {}
-    for block in result.blocks:
-        row = ClauseBlock(report_id=report.id, idx=block.idx, start=block.start, end=block.end, text=block.text)
-        db.session.add(row)
-        block_rows[block.idx] = row
-    db.session.flush()
-
-    for f in result.findings:
-        block_row = block_rows.get(f.block_index) if f.block_index else None
-        db.session.add(Finding(
-            report_id=report.id,
-            block_id=block_row.id if block_row else None,
-            rule_id=f.rule_id,
-            category=f.category,
-            level=f.level,
-            baseline_level=f.baseline_level,
-            float_reason=f.float_reason,
-            model_used=f.model_used,
-            quote=f.quote,
-            start=f.start,
-            end=f.end,
-            risk=f.risk,
-            suggestion=f.suggestion,
-            legal_basis=f.legal_basis,
-            is_missing=f.is_missing,
-        ))
-
     db.session.commit()
-    return redirect(url_for("main.report_detail", report_id=report.id))
+
+    app = current_app._get_current_object()
+    rules_path = current_app.config["RULES_PATH"]
+    Thread(
+        target=_run_review_async,
+        args=(app, report.id, parsed.text, rules_path, parsed.source_type),
+        daemon=True,
+    ).start()
+
+    return redirect(url_for("main.processing", report_id=report.id))
 
 
 @bp.get("/report/<int:report_id>")
@@ -192,6 +237,15 @@ def report_detail(report_id: int):
     )
 
 
+@bp.get("/processing/<int:report_id>")
+def processing(report_id: int):
+    """审查进行中页：前端轮询状态接口，完成后跳报告。"""
+    report = db.session.get(Report, report_id) or abort(404)
+    if report.status == "done":
+        return redirect(url_for("main.report_detail", report_id=report.id))
+    return render_template("processing.html", report=report)
+
+
 @bp.post("/report/<int:report_id>/delete")
 def report_delete(report_id: int):
     report = db.session.get(Report, report_id) or abort(404)
@@ -204,7 +258,7 @@ def report_delete(report_id: int):
 
 @bp.get("/api/reports/<int:report_id>/status")
 def report_status(report_id: int):
-    """D18：异步轮询接口。v1 同步跑完，这里先留着，接模型后直接用。"""
+    """D18：异步轮询接口，处理页用它拿状态/进度/错误。"""
     report = db.session.get(Report, report_id) or abort(404)
     return jsonify({
         "id": report.id,

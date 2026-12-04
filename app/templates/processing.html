@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}审查中 · 安徽租房合同条款审查智能体{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h1>正在审查合同…</h1>
+  <p class="lead">审查需要先召回规则、再调用模型确认与生成建议，通常几秒到一两分钟，请稍候。</p>
+  <p class="meta">当前状态：<strong id="progress">排队中</strong></p>
+  <div id="error" class="flash" style="display:none"></div>
+  <p class="notice">此页会自动刷新进度，完成后跳转到审查报告。</p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const statusUrl = {{ url_for('main.report_status', report_id=report.id) | tojson }};
+  const reportUrl = {{ url_for('main.report_detail', report_id=report.id) | tojson }};
+  const progressEl = document.getElementById('progress');
+  const errorEl = document.getElementById('error');
+
+  async function poll() {
+    let data;
+    try {
+      const resp = await fetch(statusUrl);
+      data = await resp.json();
+    } catch (e) {
+      progressEl.textContent = '网络异常，正在重试…';
+      setTimeout(poll, 1500);
+      return;
+    }
+    progressEl.textContent = data.progress || data.status;
+    if (data.status === 'done') {
+      window.location.href = reportUrl;
+      return;
+    }
+    if (data.status === 'failed') {
+      progressEl.textContent = '审查失败';
+      errorEl.style.display = 'block';
+      errorEl.textContent = '审查失败：' + (data.error || '未知错误');
+      return;
+    }
+    setTimeout(poll, 1500);
+  }
+  poll();
+</script>
+{% endblock %}

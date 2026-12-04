@@ -14,12 +14,12 @@
 
   <form method="post" action="{{ url_for('main.submit') }}" enctype="multipart/form-data">
     <label class="field">
-      <span>① 粘贴合同正文</span>
+      <span>粘贴合同正文</span>
       <textarea name="contract_text" rows="12" placeholder="把合同全文粘贴到这里……"></textarea>
     </label>
 
     <label class="field">
-      <span>② 或上传 PDF（仅支持文本型 PDF，扫描件请改用粘贴）</span>
+      <span>或上传 PDF（仅支持文本型 PDF，扫描件请改用粘贴）</span>
       <input type="file" name="pdf_file" accept=".pdf">
     </label>
 
