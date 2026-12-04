@@ -19,11 +19,11 @@
 
     pip install -r requirements.txt
 
-2. 建 `.env`（项目根目录，含密钥，已被 .gitignore 忽略）：
+2. 建 `.env`：
 
-    DEEPSEEK_API_KEY=sk-xxxx
-    DEEPSEEK_BASE_URL=https://api.deepseek.com
-    DEEPSEEK_MODEL=deepseek-chat
+    LLM_API_KEY=sk-xxxx
+    LLM_BASE_URL=https://api.deepseek.com
+    LLM_MODEL=deepseek-chat
     DATABASE_URL=mysql+pymysql://user:pass@127.0.0.1:3306/rent_contract?charset=utf8mb4
 
 3. 建数据库（首次）：
@@ -73,4 +73,4 @@
 
 规则结构与示范措辞基线参考 https://github.com/zhbehx/contract-redflag （MIT）；
 发现分类、缺失条款强制清单、版本追溯字段参考 https://github.com/oydxxx/tenant-contract-review-cn （MIT）。
-地方规则（安徽 / 合肥）为自行整理，未核验项在规则表 gaps 段标注。
+地方规则（安徽 / 合肥）为自行整理。

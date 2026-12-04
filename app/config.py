@@ -27,12 +27,14 @@ class Config:
     MIN_TEXT_LENGTH = 200
 
     # ---------- 模型层（DeepSeek，D16/D24） ----------
+    # 环境变量用 LLM_ 前缀：DEEPSEEK_* 是 DSH 启动环境保留的命名空间，
+    # 项目 .env 里写 DEEPSEEK_* 会导致 DSH 启动报错，故此处用 LLM_* 读取。
     # 密钥：没有 key 时模型层自动关闭，退回纯规则（保证离线也能演示）
-    DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
+    DEEPSEEK_API_KEY = os.environ.get("LLM_API_KEY", "")
     # 接口地址：DeepSeek 走 OpenAI 兼容协议，结尾不带 /v1 之类的后缀，
     # 代码里拼 /chat/completions
-    DEEPSEEK_BASE_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-    DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-chat")
+    DEEPSEEK_BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.deepseek.com")
+    DEEPSEEK_MODEL = os.environ.get("LLM_MODEL", "deepseek-chat")
 
     # 显式总开关：MODEL_ENABLED=0 强制关闭模型层（自检脚本用它保持确定性）
     MODEL_ENABLED = os.environ.get("MODEL_ENABLED", "1") == "1"
